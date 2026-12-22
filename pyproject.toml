@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pheasant-nmr"
+version = "0.9.5"
+description = "NMR processing and analysis in Python with a browser interface: NMRPipe-style functions, Bruker input, UCSF output, overlays, CSP / Kd / relaxation"
+readme = "README.md"
+license = "LicenseRef-AcademiaSinica-Academic"
+license-files = ["LICENSE"]
+authors = [{ name = "Kuen-Phon Wu" }]
+requires-python = ">=3.9"
+dependencies = ["numpy", "scipy", "cryptography"]      # cryptography: checks the signature of a voluntary license code offline (licensing.py)
+keywords = ["NMR", "Bruker", "HSQC", "UCSF", "Sparky", "Poky", "NMRPipe"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Chemistry",
+    "Intended Audience :: Science/Research",
+]
+
+[project.optional-dependencies]
+quality = ["gemmi>=0.6.5"]        # the Structural quality tab (ifacekit analysis)
+structure = ["openmm>=8.1", "pdbfixer", "gemmi>=0.6.5"]      # 5a / 5b / 5c water (the install script adds the CUDA 12 build on an NVIDIA computer)
+nus4d = ["torch"]                  # 4D NUS reconstruction
+test = ["pytest", "nmrglue"]
+
+[project.urls]
+Homepage = "https://github.com/kpwulab/PheasantNMR"
+
+[project.scripts]
+pheasant = "pheasant_nmr.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["pheasant_nmr*"]          # every subpackage (2026-11-28: a fixed list had missed autopilot, autoprocess, structure.xplor5c)
+
+[tool.setuptools.package-data]
+pheasant_nmr = ["phaser.html", "assets/*.png", "assets/*.npz", "assets/*.txt", "quality/data/*.npz", "quality/data/*.webp", "structure/xplor5c/*.tmpl"]

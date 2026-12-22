@@ -1,0 +1,12 @@
+include README.md CHANGELOG.md LICENSE
+recursive-include docs *.md
+recursive-include tests *.py
+include bin/pheasant
+recursive-include pheasant_nmr/assets *.png *.npz *.txt
+# experimental and reference data stay out of every distribution
+prune data
+recursive-include data/models *.npz
+prune dist
+prune build
+global-exclude *.pyc __pycache__ *.ser *.fid *.ucsf *.ft2
+global-exclude ._*

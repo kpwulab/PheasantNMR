@@ -1,0 +1,132 @@
+# Pheasant NMR method 5c: simulated-annealing protocol for Xplor-NIH, written for Pheasant NMR (pheasant_nmr/structure/xplor5c/service.py fills the @...@ fields).
+# One structure = random torsions -> torsion-angle dynamics at high temperature -> slow cooling with force constants that rise step by step -> torsion-angle
+# minimisation -> Cartesian minimisation. The terms: NOE and H-bond distances, phi/psi windows, gyration volume, the two knowledge-based databases (torsion angle,
+# hydrogen bond), repulsion, and the covalent geometry. The names below are the Xplor-NIH Python modules; the values are the ones of the Pheasant runs.
+import sys
+import xplor
+import protocol
+from potList import PotList
+from simulationTools import MultRamp, StaticRamp, InitialParams, AnnealIVM, StructureLoop, FinalParams
+from ivm import IVM
+
+xplor.requireVersion("2.43.4")
+
+options, _ = xplor.parseArguments(["quick"])
+QUICK = any(opt[0] == "quick" for opt in options)         # -quick: 3 structures, only to see that the script runs
+
+SEQUENCE_FILE = "@SEQFILE@"
+NOE_FILE = "@NOEFILE@"
+DIHEDRAL_FILE = "@DIHEFILE@"
+GYRATION_SELECTION = "@GYRSEL@"
+N_STRUCTURES = 3 if QUICK else @NSTRUCT@
+OUT_PATTERN = "SCRIPT_STRUCTURE.pdb"
+
+T_START, T_END, T_STEP = 3500.0, 25.0, 12.5        # K; a high start and slow steps are what makes an extended chain fold
+
+protocol.initRandomSeed()
+from psfGen import seqToPSF
+seqToPSF(SEQUENCE_FILE)
+protocol.genExtendedStructure()
+
+terms = PotList()                 # every term that is active
+ramped = []                       # settings that change during the cooling: (start, end, command)
+high_temperature = []             # settings used only in the first, hot stage
+
+
+def ramp(first, last, command):
+    ramped.append(MultRamp(first, last, command))
+
+
+def constant(command, hot=False):
+    (high_temperature if hot else ramped).append(StaticRamp(command))
+
+
+# --- experimental restraints
+noe = PotList("noe")
+terms.append(noe)
+from noePotTools import create_NOEPot
+noe_pot = create_NOEPot("all", NOE_FILE)
+noe_pot.setScale(1)
+noe.append(noe_pot)
+ramp(2, 30, "noe.setScale( VALUE )")
+
+from dihedralPotTools import create_DihedralPot
+dihePot = create_DihedralPot("dihePot", DIHEDRAL_FILE)      # the ramp commands below call the terms by these variable names
+terms.append(dihePot)
+constant("dihePot.setScale(10)", hot=True)
+constant("dihePot.setScale(200)")
+
+# --- shape and knowledge-based terms
+from gyrPotTools import create_GyrPot
+gyr = create_GyrPot("Vgyr", GYRATION_SELECTION)            # the selection leaves out the disordered ends
+terms.append(gyr)
+ramp(0.002, 1, "gyr.setScale(VALUE)")
+
+from hbPotTools import create_HBPot
+hb = create_HBPot("hb")
+hb.setScale(2.5)
+terms.append(hb)
+
+from torsionDBPotTools import create_TorsionDBPot, create_Terminal14Pot
+torsionDB = create_TorsionDBPot("torsionDB", system="protein")
+terms.append(torsionDB)
+ramp(0.002, 2, "torsionDB.setScale(VALUE)")
+
+# --- repulsion (van der Waals-like), and the 1-4 contacts at the chain ends
+from repelPotTools import create_RepelPot, initRepel
+repel = create_RepelPot("repel")
+terms.append(repel)
+constant("initRepel(repel,use14=False)")
+ramp(0.004, 4, "repel.setScale( VALUE)")
+constant("initRepel(repel, use14=True, scale=0.004, repel=1.2, moveTol=45, interactingAtoms='name CA')", hot=True)   # hot: only CA atoms repel
+
+repel14 = create_Terminal14Pot("repel14")
+terms.append(repel14)
+constant("repel14.setScale(0)", hot=True)
+ramp(0.004, 4, "repel14.setScale(VALUE)")
+
+# --- covalent geometry
+from xplorPot import XplorPot
+terms.append(XplorPot("BOND"))
+for name, first in (("ANGL", 0.4), ("IMPR", 0.1)):
+    terms.append(XplorPot(name))
+    terms[name].setThreshold(5)
+    ramp(first, 1, "potList['%s'].setScale(VALUE)" % name)
+potList = terms                   # the name used in the ramp commands above
+
+# --- integrators: torsion-angle dynamics (dyn) and Cartesian minimisation (cart)
+dyn, cart = IVM(), IVM()
+protocol.massSetup()
+protocol.torsionTopology(dyn)
+protocol.initMinimize(cart)
+protocol.cartesianTopology(cart)
+cooling = AnnealIVM(initTemp=T_START, finalTemp=T_END, tempStep=T_STEP, ivm=dyn, rampedParams=ramped)
+
+
+def one_structure(loop):
+    from monteCarlo import randomizeTorsions
+    from torsionTools import setTorsionsFromTable
+    randomizeTorsions(dyn)
+    setTorsionsFromTable(DIHEDRAL_FILE)                   # start inside the phi/psi windows
+    protocol.fixupCovalentGeom(maxIters=100, useVDW=1)
+    protocol.writePDB(loop.filename() + ".init")
+    InitialParams(ramped)
+    InitialParams(high_temperature)
+    # 1. hot dynamics
+    protocol.initDynamics(dyn, potList=terms, bathTemp=T_START, initVelocities=1, finalTime=100, numSteps=1000, printInterval=100)
+    dyn.setETolerance(T_START / 100)
+    dyn.run()
+    # 2. slow cooling, 100 steps or 0.2 ps per temperature
+    protocol.initDynamics(dyn, numSteps=100, finalTime=0.2, printInterval=100)
+    cooling.run()
+    # 3. minimisation, torsion angles then all atoms
+    protocol.initMinimize(dyn, printInterval=50)
+    dyn.run()
+    protocol.initMinimize(cart, potList=terms, dEPred=10)
+    cart.run()
+
+
+StructureLoop(numStructures=N_STRUCTURES, pdbTemplate=OUT_PATTERN, structLoopAction=one_structure, doWriteStructures=True, genViolationStats=True,
+              averageTopFraction=0.1, averageContext=FinalParams(ramped),
+              averageSortPots=[terms["BOND"], terms["ANGL"], terms["IMPR"], noe, dihePot],
+              averageFilename="SCRIPT_ave.pdb", averagePotList=terms).run()

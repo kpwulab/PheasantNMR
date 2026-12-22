@@ -1,0 +1,21 @@
+__pycache__/
+*.pyc
+*.egg-info/
+# data/ stays out of git (experimental data, test data) except the model files
+data/*
+!data/models/
+data/models/*
+!data/models/cs_bundle*.npz
+# the S2CS model (S2CS_GNN_*.npz)
+!data/models/S2CS_GNN_*.npz
+# the NOEmatch model (NOEmatch*.pt, test module)
+!data/models/NOEmatch*.pt
+build/
+dist/
+.venv/
+.runtime/
+.pytest_cache/
+.DS_Store
+._*
+# local test data (ubiquitin peak lists ...): not in the repository
+tests/data/

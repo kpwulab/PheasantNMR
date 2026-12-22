@@ -1,0 +1,5 @@
+rama_ifacekit.npz: the Ramachandran reference of ifacekit (the author's own program, MIT licence; https://github.com/kpwulab/ifacekit), built 2026-10-27 (tools/rama_reference/ of ifacekit).
+Source: PDB entries (PDB archive data are CC0). X-ray, resolution <= 1.8 A, one representative per 30% sequence-identity group (13115 entries listed); entries with R-free <= 0.23 used.
+Residues: backbone B < 30, occupancy 1, no alternate location, linked neighbours (3.74 M residues). Six classes (general, Gly, cis-Pro, trans-Pro, pre-Pro, Ile/Val).
+Wrapped Gaussian kernel density, sigma 4 degrees, 2-degree grid (180 x 180, index = phi, psi from -180; peak = 1). Favored / allowed cut-offs = density levels enclosing 98% / 99.95% of the reference residues
+of the class. Not the MolProbity Top8000 data. Used by Pheasant NMR for the contour lines of the Ramachandran plot of Structure > Chemical shift.

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Launcher: run Pheasant NMR from any directory without installing it (it needs Python 3.9+ with numpy and scipy).
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+PY="${PHEASANT_PYTHON:-python3}"
+if ! "$PY" -c "import numpy, scipy" 2>/dev/null; then
+  echo "Pheasant NMR needs the Python packages numpy and scipy, which $PY does not have." >&2
+  echo "Install them once with:   $PY -m pip install numpy scipy" >&2
+  echo "(or choose another Python:   PHEASANT_PYTHON=/path/to/python $0 ...)" >&2
+  exit 1
+fi
+PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m pheasant_nmr.cli "$@"
