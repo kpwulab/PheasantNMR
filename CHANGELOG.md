@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* **Registration form: one confirmation box.** The form asks one thing: the use is non-commercial academic research or teaching, you agree to the license terms in the `LICENSE` file, and the registration data are used only to issue and renew the license code. The links to separate terms and privacy pages (which do not exist) and the "Terms version" line are gone. The license service itself is unchanged.
 * **Bar plot of all peaks: residue number (amide only).** A new x axis for the relaxation and titration bar plot that shows only backbone amides; side-chain NH peaks (ND2, NE1, NE2 ...) are left out and counted in a note. A list with such labels opens with it.
 * **Peak marks in the figures of a 2D spectrum.** The *Save the figure* dialog has a *peak marks* row: peak labels (as on screen, shown or hidden), label font size, size and line width of the X that marks a peak, and their colours; the preview follows, and the print jobs keep the setting.
 * **auto-HDX finds the end of the series.** Give the first job; the last one is detected from the acquisition times (a long gap after the last spectrum ends the series, jobs of the same experiment acquired later are named and left out) and shown for you to confirm or change.
