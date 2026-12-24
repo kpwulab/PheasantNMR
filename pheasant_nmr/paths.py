@@ -254,3 +254,8 @@ def rebuild_index(expdir):
         entries[fn] = dict(file=fn, kind=kind, comp=comp, x=x, x_unit="ms" if x is not None else None, shape=None, written=datetime.datetime.fromtimestamp(os.path.getmtime(f)).isoformat(timespec="seconds"),
                            pheasant=None, params=None)
     _write_index(expdir, entries)
+
+
+def safe_label(name: str) -> bool:
+    """a folder / job name that may be written into the page: no characters that make markup (< > & " ' ` and control characters)"""
+    return not any(c in name for c in '<>&"\'`') and name.isprintable()

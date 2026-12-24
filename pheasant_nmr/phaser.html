@@ -8771,7 +8771,7 @@ async function s3dDeposit(rebuild){      // Table 1 in a window, with the deposi
   if(!rebuild){try{man=JSON.parse((await get('deposition/manifest.json')).text);t1=JSON.parse((await get('deposition/table1.json')).text);ck=JSON.parse((await get('deposition/checks.json')).text);}catch(e){man=null;}}
   if(!man){try{const r=await api('/api/structure/calc3d/deposit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({run:S3D.run||null})});
       man=dict0(r);t1={rows:r.table1};ck=r.checks;try{t1=JSON.parse((await get('deposition/table1.json')).text);}catch(e){}}
-    catch(e){P.innerHTML=box+'<b>Table 1 and deposition files</b><div style="color:#c0392b;padding:8px 0">'+e.message+'</div><button class="act" onclick="document.getElementById(\'s3dDepWin\').remove()">Close</button></div>';return;}}
+    catch(e){P.innerHTML=box+'<b>Table 1 and deposition files</b><div style="color:#c0392b;padding:8px 0">'+e.message+'</div><button class="act" id="s3dDepClose">Close</button></div>';const cb_=document.getElementById('s3dDepClose');if(cb_)cb_.onclick=()=>document.getElementById('s3dDepWin').remove();return;}}
   function dict0(r){return {files:r.files,zip:r.zip,n_shifts:r.n_shifts,n_models:r.n_models,created:r.created||''};}
   const esc=x=>String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;');
   const rows=t1.rows.map(([a,b])=>{const ind=a.length-a.trimStart().length;return b?`<tr><td style="padding:1px 14px 1px ${4+9*ind/2}px">${esc(a.trim())}</td><td style="padding:1px 8px;text-align:right;white-space:nowrap">${esc(b)}</td></tr>`:`<tr><td colspan="2" style="padding:6px 4px 1px;font-weight:700;border-top:1px solid var(--line,#ccc)">${esc(a.trim())}</td></tr>`;}).join('');
@@ -9747,7 +9747,7 @@ function fdBuild(){
       <div style="max-height:420px;overflow:auto;border:1px solid var(--line,#ccc)"><table id="fdPkTab" style="border-collapse:collapse;font-size:12px;width:100%"></table></div></section>
     <section class="card" style="padding:12px" id="fdAnSec"><b>Analysis with a 3D NOESY</b> <span class="hint" style="padding:0">the 4D against a processed 3D NOESY of the same detected group (any folder: another project or sample, another field): the offsets are measured on the diagonal; every picked 4D peak is looked up in the 3D strip of its detected group at its partner 1H (a real NOE of the 4D is normally seen in the 3D); and for a detected group the 3D 1D slice and 2D strip are drawn next to the source plane of the 4D, on one partner-1H axis.</span>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0">
-        <label>3D experiment folder <input id="fdAn3d" placeholder="a job of this project (e.g. A-33), or Choose… a folder" style="width:360px"></label> <button class="act" type="button" onclick="(async()=>{const p=await pickFolder({title:'Choose the processed 3D NOESY experiment (a folder like 33)'});if(p)document.getElementById('fdAn3d').value=p;})()">Choose…</button>
+        <label>3D experiment folder <input id="fdAn3d" placeholder="a job of this project (e.g. A-33), or Choose… a folder" style="width:360px"></label> <button class="act" type="button" id="fdAn3dPick">Choose…</button>
         <label>signal in the 3D above <input type="number" id="fdAnSnr" value="5" min="2" step="1" style="width:50px"> x the noise of the strip</label>
         <button class="act" id="fdAnCross" title="the last picking of this 4D against the 3D">Cross-check the picks</button>
         <button class="act" id="fdAnStrip" title="the detected group chosen in Strips (or the clicked pick)">Strip vs plane for the chosen group</button></div>
@@ -9755,6 +9755,7 @@ function fdBuild(){
       <canvas id="fdAnCv" style="width:100%;height:520px;display:none;border:1px solid var(--line,#ccc)"></canvas></section>
   </main></div>`;
   document.body.appendChild(sec);
+  $('fdAn3dPick').onclick=async()=>{const p=await pickFolder({title:'Choose the processed 3D NOESY experiment (a folder like 33)'});if(p)document.getElementById('fdAn3d').value=p;};
   $('fdJob').onchange=()=>fdLoad($('fdJob').value);
   $('fdGo').onclick=fdRun;$('fdStop').onclick=fdStopRun;
   for(const id of ['fdLev','fdX0','fdX1','fdNeg'])$(id).addEventListener('input',fdRedraw);

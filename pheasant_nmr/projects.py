@@ -42,9 +42,10 @@ def _save(items: List[dict]) -> None:
 
 
 def _experiments(path: str) -> int:
+    from . import paths
     from .phaser import is_bruker
     try:
-        return sum(1 for n in os.listdir(path) if not n.startswith(".") and is_bruker(os.path.join(path, n)))
+        return sum(1 for n in os.listdir(path) if not n.startswith(".") and paths.safe_label(n) and is_bruker(os.path.join(path, n)))
     except OSError:
         return 0
 
@@ -367,9 +368,14 @@ def delete(path: str, mode: str, confirm_name: str = "", open_project: Optional[
         return dict(mode="list", path=path, deleted=0)
     if mode != "files":
         raise ValueError("mode: list | files")
+    if entry is None:
+        raise ValueError("%s is not a project of the list: nothing is deleted" % path)
+    home = os.path.realpath(os.path.expanduser("~"))
+    if path in (os.sep, home) or os.path.dirname(path) in (os.sep,) or home.startswith(path.rstrip(os.sep) + os.sep):
+        raise ValueError("%s is a system or home folder, not a project: nothing is deleted" % path)
     if open_project and os.path.realpath(open_project) == path:
         raise ValueError("this project is open: open another one (or the Projects page) first, then delete it")
-    name = (entry or {}).get("name") or os.path.basename(path)
+    name = entry.get("name") or os.path.basename(path)
     if (confirm_name or "").strip() != name:
         raise ValueError("type the name of the project (%s) to confirm" % name)
     sv = delete_survey(path)

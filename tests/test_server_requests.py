@@ -86,3 +86,60 @@ def test_listening_beyond_this_computer_does_not_check_host(server):
     state.allow_browse = False                  # the server was started with a non-local --host
     assert call(port, "GET", "/", headers={"Host": "lab-pc.example:%d" % port})[0] == 200
     assert mk(port, tmp, "e", {"Origin": "http://evil.example", "Content-Type": "application/json", "Host": "lab-pc.example:%d" % port})[0] == 403
+
+
+def test_pages_cannot_be_framed(server):
+    port, tmp, _ = server
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    c.request("GET", "/")
+    r = c.getresponse()
+    r.read()
+    assert r.getheader("X-Frame-Options") == "DENY" and "frame-ancestors 'none'" in r.getheader("Content-Security-Policy") and r.getheader("X-Content-Type-Options") == "nosniff"
+
+
+@pytest.fixture()
+def keyed(tmp_path):
+    state = SimpleNamespace(allow_browse=True, token="s3cret-key")
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), phaser.make_handler(state, b"<html>page</html>"))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield httpd.server_address[1], tmp_path
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def test_with_a_key_nothing_works_without_it(keyed):
+    port, tmp = keyed
+    assert call(port, "GET", "/")[0] == 401
+    assert call(port, "GET", "/api/busy")[0] == 401
+    assert call(port, "GET", "/?token=wrong")[0] == 401
+    assert mk(port, tmp, "nokey", {})[0] == 401 and not os.path.exists(tmp / "nokey")
+    assert mk(port, tmp, "nokey", {"Cookie": "pheasant_token=wrong"})[0] == 401
+
+
+def test_the_key_in_the_address_becomes_a_cookie(keyed):
+    port, tmp = keyed
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    c.request("GET", "/?token=s3cret-key")
+    r = c.getresponse()
+    r.read()
+    assert r.status == 302 and r.getheader("Location") == "/"
+    ck = r.getheader("Set-Cookie")
+    assert "pheasant_token=s3cret-key" in ck and "HttpOnly" in ck and "SameSite=Strict" in ck
+    assert call(port, "GET", "/", headers={"Cookie": "pheasant_token=s3cret-key"})[0] == 200
+    assert mk(port, tmp, "withkey", {"Cookie": "pheasant_token=s3cret-key"})[0] == 200 and os.path.isdir(tmp / "withkey")
+    assert mk(port, tmp, "withhdr", {"X-Pheasant-Token": "s3cret-key"})[0] == 200
+    assert mk(port, tmp, "key+evil", {"Cookie": "pheasant_token=s3cret-key", "Origin": "http://evil.example", "Content-Type": "application/json"})[0] == 403
+
+
+def test_only_the_scripts_of_the_page_may_run(server):
+    port, tmp, _ = server
+    seen = []
+    for _i in range(2):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        c.request("GET", "/")
+        r = c.getresponse()
+        r.read()
+        csp = r.getheader("Content-Security-Policy")
+        assert "script-src 'nonce-" in csp and "unsafe-inline" not in csp and "object-src 'none'" in csp
+        seen.append(csp.split("'nonce-")[1].split("'")[0])
+    assert seen[0] != seen[1]                       # a new number for every answer

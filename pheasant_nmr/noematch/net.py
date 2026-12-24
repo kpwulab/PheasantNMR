@@ -19,7 +19,7 @@ def device() -> str:
 
 
 def load(p):
-    d = np.load(p, allow_pickle=True)
+    d = np.load(p, allow_pickle=False)
     return {k: d[k] for k in d.files}
 
 
@@ -179,7 +179,7 @@ def probabilities(case_npz: str, models: list, anchors=None):
     Ps = []
     for mp in models:
         net = Net().to(dev)
-        net.load_state_dict(torch.load(mp, map_location=dev))
+        net.load_state_dict(torch.load(mp, map_location=dev, weights_only=True))
         net.eval()
         with torch.no_grad():
             Ps.append(net(xp, Ep, xr, Er, mask, anchors)[-1].exp()[:-1].cpu().numpy())

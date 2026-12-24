@@ -519,8 +519,9 @@ class Run:
             ck = os.path.join(res_from, "checkpoint_final.pkl")
             if not os.path.isfile(ck):
                 raise ValueError("no checkpoint before Screen in %s (only runs started with 0.7.5 have one)" % res_from)
-            import pickle
-            C_ = pickle.load(open(ck, "rb"))
+            from ... import safeload
+            with open(ck, "rb") as fh_:
+                C_ = safeload.load_pickle(fh_)             # plain data and numpy arrays only: a checkpoint of somebody else's project cannot run code
             for k in range(1, int(o["rounds"]) + 1):                          # the rounds of the earlier run, as they were
                 src_ = os.path.join(res_from, "R%d" % k)
                 if os.path.isdir(src_) and not os.path.exists(os.path.join(self.dir, "R%d" % k)):

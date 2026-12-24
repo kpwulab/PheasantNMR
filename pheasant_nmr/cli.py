@@ -268,7 +268,7 @@ def _cmd_solvent(a):
 def _cmd_phase(a):
     from .phaser import serve
     serve(a.expdir, port=a.port, params_file=a.params, open_browser=not a.no_browser,
-          host=a.host)
+          host=a.host, require_token=a.require_token)
 
 
 def _cmd_view(a):
@@ -539,6 +539,7 @@ def main(argv=None):
     s.add_argument("--port", type=int, default=8765)
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--no-browser", action="store_true")
+    s.add_argument("--require-token", action="store_true", help="a random key is needed to use the server (printed in the address it opens): for a computer that other people also log in to; always on with a --host that is not this computer")
     s.set_defaults(fn=_cmd_phase)
 
     s = sub.add_parser("selftest", help="check what this computer can run (packages, models, GPU, OpenMM, Xplor-NIH); nothing is changed")

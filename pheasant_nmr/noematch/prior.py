@@ -163,7 +163,7 @@ def labels(project: str, body: dict, seq: str, first: int, hsqc_job: str, log: C
 
 def _read_run(out: str, first: int) -> tuple:
     """(labels, placements, n_first) from the case.npz and assignment.csv of a NOEmatch run: every amide proton placement; the one of the first residue is listed, not used"""
-    D = np.load(os.path.join(out, "case.npz"), allow_pickle=True)
+    D = np.load(os.path.join(out, "case.npz"), allow_pickle=False)
     roots = D["roots"]
     placements, labs, n_first = [], [], 0
     with open(os.path.join(out, "assignment.csv")) as fh:

@@ -101,7 +101,7 @@ def anchors_from(case_npz: str, assigned: dict, first: int, off: dict, p_min: fl
     the HSQC peaks (SpinWeave + ``off``, the median offsets of ``calibrated``), has exactly one root within ``tol`` that is not nearer to another atom. CH2 protons and the
     Val / Leu methyl pairs are not anchored (their names are not stereospecific in SpinWeave)."""
     from .features import METHYL_PAIRS, AA3
-    D = np.load(case_npz, allow_pickle=True)
+    D = np.load(case_npz, allow_pickle=False)
     roots = D["roots"]
     nk = {str(k): i for i, k in enumerate(D["node_key"])}
     seq = str(D["seq"])

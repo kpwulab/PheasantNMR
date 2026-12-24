@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
+import hmac
 import re
 import threading
 import webbrowser
@@ -819,7 +821,7 @@ def list_jobs(project):
     jobs = []
     for name in os.listdir(project):
         full = os.path.join(project, name)
-        if name.startswith(".") or not is_bruker(full):
+        if name.startswith(".") or not paths.safe_label(name) or not is_bruker(full):          # a folder name with < > & " ' ` is never listed: the page writes job names into its markup
             continue
         title, title_all = "", ""
         try:
@@ -1944,13 +1946,17 @@ def make_handler(state: State, page: bytes):
         def log_message(self, *a):
             pass
 
-        def _send(self, code, body, ctype="application/json"):
+        def _send(self, code, body, ctype="application/json", csp=None):
             if not isinstance(body, bytes):
                 body = json.dumps(body).encode()
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Frame-Options", "DENY")                         # no other page may show this one in a frame (clicks on buttons that are not seen)
+            self.send_header("Content-Security-Policy", csp or "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; script-src-attr 'none'")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
             self.end_headers()
             self.wfile.write(body)
 
@@ -1959,6 +1965,23 @@ def make_handler(state: State, page: bytes):
             server through a rebinding of its own domain name arrives with that name). A POST from a browser (it carries Origin or Sec-Fetch-Site): same origin only and
             JSON, except the picture upload, which sends the picture itself. Requests without these headers (curl, scripts, the tests) pass."""
             h = self.headers
+            tok = getattr(state, "token", None)
+            if tok:                                                   # a key is needed (--require-token, or a server that listens beyond this computer)
+                from http.cookies import SimpleCookie
+                ck = SimpleCookie(h.get("Cookie") or "")
+                have = [x for x in ((ck["pheasant_token"].value if "pheasant_token" in ck else ""), h.get("X-Pheasant-Token") or "") if x]
+                if not any(hmac.compare_digest(x, tok) for x in have):
+                    u_ = urlparse(self.path)
+                    given = parse_qs(u_.query).get("token", [""])[0]
+                    if not post and u_.path == "/" and given and hmac.compare_digest(given, tok):
+                        self.send_response(302)                       # the key in the address becomes a cookie of this page only, and leaves the address
+                        self.send_header("Set-Cookie", "pheasant_token=%s; Path=/; HttpOnly; SameSite=Strict" % tok)
+                        self.send_header("Location", "/")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return False
+                    self._send(401, dict(error="a key is needed: open the address that Pheasant NMR printed when it started (it ends with ?token=...)"))
+                    return False
             if state.allow_browse:
                 host = (h.get("Host") or "").strip().lower()
                 name = host[1:host.index("]")] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0] if host.count(":") == 1 else host
@@ -1982,7 +2005,13 @@ def make_handler(state: State, page: bytes):
             q = parse_qs(u.query)
             try:
                 if u.path == "/":
-                    return self._send(200, page, "text/html; charset=utf-8")
+                    # only the page's own scripts run: each carries a number made for this answer; markup that comes in through a title, name or label of a data
+                    # file (an event handler, a javascript: address, a script in a frame) cannot know it. strict-dynamic: the Mol* viewer the page loads itself
+                    nonce = secrets.token_urlsafe(18)
+                    body = page.replace(b"<script>", b'<script nonce="%s">' % nonce.encode()).replace(b"<script id=", b'<script nonce="%s" id=' % nonce.encode())
+                    return self._send(200, body, "text/html; charset=utf-8",
+                                      csp="script-src 'nonce-%s' 'strict-dynamic' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; "
+                                          "frame-ancestors 'none'; base-uri 'self'; form-action 'self'" % nonce)
                 if u.path == "/api/license":                        # voluntary registration (licensing.py, registration.py): state only, nothing is gated
                     from . import licensing as _lic, registration as _reg
                     return self._send(200, dict(_lic.status(), form=dict(positions=_reg.POSITIONS, group_sizes=_reg.GROUP_SIZES, uses=_reg.USES)))
@@ -4114,7 +4143,7 @@ def make_handler(state: State, page: bytes):
     return H
 
 
-def serve(expdir, port=8765, params_file=None, open_browser=True, host="127.0.0.1", ucsf=None):
+def serve(expdir, port=8765, params_file=None, open_browser=True, host="127.0.0.1", ucsf=None, require_token=False):
     project = None
     if not expdir and not ucsf:                      # no folder given: the page starts on the Projects screen
         if host not in ("127.0.0.1", "localhost", "::1"):
@@ -4146,8 +4175,12 @@ def serve(expdir, port=8765, params_file=None, open_browser=True, host="127.0.0.
             pass
     state.allow_browse = host in ("127.0.0.1", "localhost", "::1")
     page = open(os.path.join(os.path.dirname(__file__), "phaser.html"), "rb").read()
+    local = host in ("127.0.0.1", "localhost", "::1")
+    state.token = secrets.token_urlsafe(24) if (require_token or not local) else None          # beyond this computer a key is always needed
+    if not local:
+        print("WARNING: the server listens on %s, not only on this computer: everybody who can reach it can use it (and the files of the user running it) unless they have the key below" % host)
     httpd = ThreadingHTTPServer((host, port), make_handler(state, page))
-    url = f"http://{host}:{port}/"
+    url = f"http://{host}:{port}/" + (("?token=" + state.token) if state.token else "")
     print(f"Pheasant NMR {state.mode} for {state.name}: {url}   (Ctrl-C to stop)")
     if open_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()

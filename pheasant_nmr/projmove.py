@@ -504,7 +504,7 @@ def import_archive(archive: str, parent: str) -> dict:
         for ti in members:
             ti.mode = (ti.mode | 0o600) & 0o777 if not ti.isdir() else 0o755
             tar.extract(ti, parent, set_attrs=True, numeric_owner=False) if not hasattr(tarfile, "data_filter") else \
-                tar.extract(ti, parent, filter="fully_trusted")              # checked above (_safe_members)
+                tar.extract(ti, parent, filter="data")              # checked above (_safe_members), and the "data" filter of tarfile on top (no special files, no modes that run, no links out)
     man = multiproject.load(dest)
     if man and (man.get("exported") or {}).get("raw"):        # the raw data came with the archive (_raw/): those are the data folders now
         folders = {m["index"]: os.path.join(dest, m["rel"]) for m in man["members"] if m.get("rel")}
