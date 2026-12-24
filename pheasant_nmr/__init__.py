@@ -4,7 +4,7 @@ from .bruker import read_bruker
 from .ucsf import write_ucsf, read_ucsf
 from . import funcs
 
-__version__ = "0.9.5"
+__version__ = "0.9.6"
 __codename__ = "Mikado"
 import os as _os
 

@@ -155,6 +155,54 @@ def _same_sign(pl: PeakList) -> bool:
     return a is not None and b is not None and abs(a) >= 0.7 and abs(b) >= 0.7 and a * b > 0
 
 
+def _lean(h, ok_mask) -> Optional[float]:
+    """(positive - negative) / n of the heights under the mask; None under ten peaks"""
+    m = ok_mask & np.isfinite(h) & (h != 0)
+    return None if m.sum() < 10 else float(np.sign(h[m]).sum()) / int(m.sum())
+
+
+def _signs_by_reference(pl: PeakList, refs: Sequence[PeakList], roots: np.ndarray, tolN: float, tolH: float, ctol: float):
+    """(sign of CB, CA and CB have the same sign) of one HNCACB-type list, found by comparing it with the HNCA / HN(CO)CA lists: in each strip a peak at a CA of those
+    lists is a CA peak, any other peak (13C 13 - 75 ppm) is a CB peak; the sign of each group is the majority of its heights (at least 70 % of ten or more peaks each).
+    None when there is no such list, no heights or no clear majority."""
+    if pl.height is None or not len(refs):
+        return None
+    ca_h, cb_h = [], []
+    for N0, H0 in roots:
+        v, h = _members_h(pl, N0, H0, tolN, tolH, "CALI")
+        ref = np.concatenate([_members(r, N0, H0, tolN, tolH, "CALI") for r in refs])
+        if not len(v) or not ref.size:
+            continue
+        near = np.array([np.min(np.abs(ref - x)) <= ctol for x in v])
+        ca_h.append(h[near])
+        cb_h.append(h[~near & (v >= 13.0) & (v <= 75.0)])
+    if not ca_h:
+        return None
+    ca, cb = np.concatenate(ca_h), np.concatenate(cb_h)
+    a, b = _lean(ca, np.ones(len(ca), bool)), _lean(cb, np.ones(len(cb), bool))
+    if a is None or b is None or abs(a) < 0.7 or abs(b) < 0.7:
+        return None
+    return (1 if b > 0 else -1), a * b > 0
+
+
+def _signs_by_alanine(pl: PeakList):
+    """(sign of CB, same sign) from the CB of alanine (13C 13 - 22 ppm, 15 - 21 for nearly all alanines; no other CB or CA lies there): the sign of those peaks, at least 70 % of five or more; CA from the
+    13C 50 - 60 ppm peaks decides whether it is the same sign (unknown: opposite)"""
+    h = pl.height
+    if h is None:
+        return None
+    c = pl.xyz[:, pl.axis("CALI")]
+    ok = np.isfinite(h) & (h != 0)
+    m = ok & (c >= 13.0) & (c <= 22.0)
+    if m.sum() < 5:
+        return None
+    b = float(np.sign(h[m]).sum()) / int(m.sum())
+    if abs(b) < 0.7:
+        return None
+    a = _lean(h, (c >= 50.0) & (c <= 60.0))
+    return (1 if b > 0 else -1), (a is not None and abs(a) >= 0.7 and a * b > 0)
+
+
 def build(lists: Sequence[PeakList], roots: np.ndarray, mult: Optional[np.ndarray] = None,
           tolN: float = 0.6, tolH: float = 0.02, ctol: float = 0.35, min_support: int = 2,
           cb_sign: Optional[int] = None, merge_tol: float = 0.0, exclusive: bool = True) -> List[SpinSystem]:
@@ -172,6 +220,16 @@ def build(lists: Sequence[PeakList], roots: np.ndarray, mult: Optional[np.ndarra
             if len(nh):
                 _NEAREST[id(pl)] = np.min(((nh[:, 0][:, None] - roots[:, 0][None]) / tolN) ** 2 + ((nh[:, 1][:, None] - roots[:, 1][None]) / tolH) ** 2, axis=1)
     list_sign = {id(pl): _cb_sign_of(pl, cb_sign) for k in ("CBCANH", "CBCAcoNH", "HNCACBi") for pl in by.get(k, [])} if cb_sign is not None else {}
+    list_same = {}                                                   # id(list) -> CA and CB of the list have the same sign
+    if cb_sign is not None:
+        refs = list(by.get("HNCA", [])) + list(by.get("HNcoCA", []))
+        for k in ("CBCANH", "CBCAcoNH", "HNCACBi"):
+            for pl in by.get(k, []):
+                found = _signs_by_reference(pl, refs, roots, tolN, tolH, ctol) or _signs_by_alanine(pl)          # 1. compared with HNCA / HN(CO)CA, 2. the CB of alanine
+                if found:
+                    list_sign[id(pl)], list_same[id(pl)] = found
+                else:                                                # 3. the rule on the CA region of the list
+                    list_same[id(pl)] = _same_sign(pl)
     for i, (N0, H0) in enumerate(roots):
         ss = SpinSystem(i, float(N0), float(H0), 1 if mult is None else int(mult[i]))
         S = {}
@@ -192,7 +250,17 @@ def build(lists: Sequence[PeakList], roots: np.ndarray, mult: Optional[np.ndarra
                 cbs, cas = [], []
                 for pl in by.get(kind, []):
                     hh = pl.height
-                    if hh is not None and np.nanmin(hh) < 0 < np.nanmax(hh) and not _same_sign(pl):      # only lists that really carry both signs, CA and CB of opposite sign
+                    if hh is None:
+                        continue
+                    same = list_same.get(id(pl), False)
+                    ref_ca = np.concatenate([S.get("HNCA", np.zeros(0)), S.get("HNcoCA", np.zeros(0))])
+                    if same and ref_ca.size:                          # CA and CB of one sign: the sign cannot tell them apart, the CA of HNCA / HN(CO)CA in this strip can
+                        v, h = _members_h(pl, N0, H0, tolN, tolH, "CALI")
+                        isb = np.array([np.min(np.abs(ref_ca - x)) > ctol for x in v], bool)
+                        per[(kind + "_CB", pl.name)], per[(kind + "_CA", pl.name)] = merge_close(v[isb], merge_tol), merge_close(v[~isb], merge_tol)
+                        cbs.append(v[isb])
+                        cas.append(v[~isb])
+                    elif np.nanmin(hh) < 0 < np.nanmax(hh) and not same:      # only lists that really carry both signs, CA and CB of opposite sign
                         v, h = _members_h(pl, N0, H0, tolN, tolH, "CALI")
                         isb = np.sign(h) == list_sign.get(id(pl), cb_sign)      # the CB sign of THIS list (a BEST HNCACB processed with its CA negative)
                         per[(kind + "_CB", pl.name)], per[(kind + "_CA", pl.name)] = merge_close(v[isb], merge_tol), merge_close(v[~isb], merge_tol)

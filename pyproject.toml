@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pheasant-nmr"
-version = "0.9.5"
+version = "0.9.6"
 description = "NMR processing and analysis in Python with a browser interface: NMRPipe-style functions, Bruker input, UCSF output, overlays, CSP / Kd / relaxation"
 readme = "README.md"
 license = "LicenseRef-AcademiaSinica-Academic"

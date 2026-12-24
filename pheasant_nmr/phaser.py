@@ -1954,7 +1954,30 @@ def make_handler(state: State, page: bytes):
             self.end_headers()
             self.wfile.write(body)
 
+        def _guard(self, post):
+            """Only this page may talk to the server. Every request: the Host must be this computer when the server listens on this computer only (a web page that reaches the
+            server through a rebinding of its own domain name arrives with that name). A POST from a browser (it carries Origin or Sec-Fetch-Site): same origin only and
+            JSON, except the picture upload, which sends the picture itself. Requests without these headers (curl, scripts, the tests) pass."""
+            h = self.headers
+            if state.allow_browse:
+                host = (h.get("Host") or "").strip().lower()
+                name = host[1:host.index("]")] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+                if host and name not in ("127.0.0.1", "localhost", "::1"):
+                    self._send(403, dict(error="Pheasant NMR answers requests addressed to this computer only (127.0.0.1 or localhost)"))
+                    return False
+            if post:
+                org, site = h.get("Origin"), h.get("Sec-Fetch-Site")
+                if (org and urlparse(org).netloc != h.get("Host")) or (site and site != "same-origin") or (org == "null"):
+                    self._send(403, dict(error="accepted from this page only"))
+                    return False
+                if (org or site) and "application/json" not in (h.get("Content-Type") or "") and urlparse(self.path).path != "/api/export/save":
+                    self._send(403, dict(error="accepted from this page only"))
+                    return False
+            return True
+
         def do_GET(self):
+            if not self._guard(False):
+                return
             u = urlparse(self.path)
             q = parse_qs(u.query)
             try:
@@ -2680,6 +2703,8 @@ def make_handler(state: State, page: bytes):
                 return self._send(500, dict(error=f"{type(e).__name__}: {e}"))
 
         def do_POST(self):
+            if not self._guard(True):
+                return
             path = urlparse(self.path).path
             if path.startswith("/api/license/"):                                # voluntary registration; no other request looks at the license
                 from . import licensing as _lic, registration as _reg

@@ -38,6 +38,7 @@ ROOT = os.path.dirname(HERE)
 WIN = os.name == "nt"
 MAC = sys.platform == "darwin"
 MIN_PYTHON = (3, 10) if WIN or MAC else (3, 9)
+MAX_PYTHON = (3, 13)          # newer Pythons: some packages (for example gemmi) have no wheel yet
 
 # name -> (needed version or "", what for, group). The floors are the oldest versions this installer accepts; pip decides the rest.
 PACKAGES = [
@@ -143,6 +144,12 @@ def main():
     if sys.version_info < MIN_PYTHON:
         die("Python %d.%d or newer is needed on this system (this one is %s): install it (python.org, Homebrew, or your package manager) and run this script with it"
             % (MIN_PYTHON + (platform.python_version(),)))
+    if sys.version_info[:2] > MAX_PYTHON:
+        msg = ("this Python is %s; Pheasant NMR is tried with Python %d.%d to %d.%d, and some packages (for example gemmi) have no wheel for newer versions"
+               % (platform.python_version(), MIN_PYTHON[0], MIN_PYTHON[1], MAX_PYTHON[0], MAX_PYTHON[1]))
+        if WIN or MAC:
+            die(msg + ". Install Python 3.12 (python.org) next to it and run this script with it" + (", for example: py -3.12 bin\\install.py" if WIN else ""))
+        print("warning: " + msg)
     if MAC and platform.machine() != "arm64":
         print("note: this Mac is not Apple Silicon (%s); it has not been tried" % platform.machine())
     r = subprocess.run([sys.executable, "-m", "pip", "--version"], capture_output=True, text=True)
