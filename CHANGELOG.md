@@ -2,6 +2,7 @@
 
 ## 0.9.6
 
+* **Manual: the basic operations** (new project, add experiments, switch project), step by step in `docs/MANUAL.md` and, with pictures, in `docs/GETTING_STARTED.html`.
 * **Security: files from somebody else's project folder (a download, a shared archive) cannot run code or delete things.**
   * The 3D structure checkpoint (`checkpoint_final.pkl`) is read with a loader that accepts plain data and numpy arrays only; before, a crafted checkpoint could run code when a run was resumed. NOEmatch's case files are read without pickle and its model files with `weights_only`; project archives are unpacked with the `data` filter of `tarfile` on top of the earlier checks.
   * *Delete the project with its files* works only for a project of the list, and never for the home folder or the root of the disk.

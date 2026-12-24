@@ -3,7 +3,7 @@
 # Pheasant NMR — manual
 
 A short guide to each page. Every option, the methods and what was checked are in [MANUAL_DETAILED.md](MANUAL_DETAILED.md) and the notes in `docs/`.
-On every page, **?** (top right) shows or hides the explanations next to the controls.
+On every page, **Help / about** (top right) shows or hides the explanations next to the controls.
 
 ## 1. Start
 
@@ -17,14 +17,37 @@ pheasant /path/to/project    # a folder of Bruker experiments (11, 15, 21 ...)
 * After an update, stop and start Pheasant NMR again, then reload the page.
 * `pheasant selftest` lists what this computer can run (GPU, OpenMM, Xplor-NIH, models).
 
-## 2. Projects
+## 2. Projects: the basic operations
 
-* **New project…**: a name, a folder, and the data folders with your experiments; the sequence and a template structure are optional.
-* **Use a data folder as a project…**: open a folder of experiments as it is.
-* **+ Add experiments** (project menu, top left): add new measurements later.
-* **Programs**: POKY, Xplor-NIH and a Python with OpenMM are found automatically, or you choose them.
-* **Export / Import a project**: one `.pheasant.tar` file, with or without the raw data.
-* The raw Bruker data are only read, never changed.
+New to Pheasant NMR? The same steps with pictures: [GETTING_STARTED.html](GETTING_STARTED.html) (open it in a browser).
+
+A **project** is a folder of its own that uses the experiments of one or more data folders. The raw Bruker data are only read, never changed.
+
+### Make a new project
+
+1. Click the **Taiwan mark** <img src="../pheasant_nmr/assets/mark.png" width="20" alt="Taiwan mark"> (top left) to open the **Projects** page. The first start shows this page.
+2. Press **New project…**.
+3. Give a **Name**, and **Choose…** the folder that keeps your projects. The sequence and a template structure are optional and can be set later.
+4. Press **+ Add a data folder…** and choose the folder that holds the experiment folders (`11`, `12`, …). Tick the experiments to use.
+5. Press **Create and open**. The experiments are listed on the left as `A-11`, `A-12`, … (`B-…` for a second data folder).
+
+### Add experiments to the current project
+
+1. Click the **project name** (top left, next to the Taiwan mark) > **+ Add experiments…**.
+2. New experiments in the project's data folders are listed and ticked. For another data folder, press **+ Add a data folder…**.
+3. Press **Add**.
+
+### Switch to another project
+
+Click the **Taiwan mark**, then **Open** beside the project. The project name > **Projects (open another, new)…** does the same.
+
+### Also useful
+
+* **Use a data folder as a project…** (Projects page): open a folder of experiments as it is. There is no **+ Add experiments…**: copy a new
+  experiment folder into that folder and reload the page.
+* **Export… / Import a project…**: one `.pheasant.tar` file, with or without the raw data.
+* **Project settings** (project menu): sequence and template structure.
+* **Programs** (Projects page): POKY, Xplor-NIH and a Python with OpenMM are found automatically, or you choose them.
 
 ## 3. Data: processing
 
